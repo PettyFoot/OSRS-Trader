@@ -1,9 +1,25 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Auth middleware
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
   // Get market stats
   app.get("/api/market-stats", async (_req, res) => {
     try {
@@ -55,10 +71,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get user favorites (mock user ID for now)
-  app.get("/api/favorites", async (req, res) => {
+  // Get user favorites
+  app.get("/api/favorites", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.query.userId as string || "mock-user-id";
+      const userId = req.user.claims.sub;
       const favorites = await storage.getFavorites(userId);
       res.json(favorites);
     } catch (error) {
@@ -67,15 +83,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Add favorite
-  app.post("/api/favorites", async (req, res) => {
+  app.post("/api/favorites", isAuthenticated, async (req: any, res) => {
     try {
       const schema = z.object({
-        userId: z.string(),
         itemId: z.string(),
       });
       
-      const { userId, itemId } = schema.parse(req.body);
-      const favorite = await storage.addFavorite({ userId, itemId });
+      const { itemId } = schema.parse(req.body);
+      const userId = req.user.claims.sub;
+      const favorite = await storage.addFavorite({
+        userId,
+        itemId,
+        createdAt: new Date(),
+      });
       res.json(favorite);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -86,14 +106,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Remove favorite
-  app.delete("/api/favorites", async (req, res) => {
+  app.delete("/api/favorites", isAuthenticated, async (req: any, res) => {
     try {
       const schema = z.object({
-        userId: z.string(),
         itemId: z.string(),
       });
       
-      const { userId, itemId } = schema.parse(req.body);
+      const { itemId } = schema.parse(req.body);
+      const userId = req.user.claims.sub;
       const removed = await storage.removeFavorite(userId, itemId);
       
       if (!removed) {
