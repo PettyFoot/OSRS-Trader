@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Item, Favorite } from "@shared/schema";
+import { formatNumber, calculateMargin } from "@shared/schema";
 
 const ITEMS_PER_PAGE = 10;
 
@@ -297,13 +298,13 @@ export default function ItemsTable() {
                         {item.limit || "Unknown"}
                       </td>
                       <td className="p-4 text-green-400 text-sm font-medium" data-testid={`text-buy-price-${item.id}`}>
-                        {formatPrice(item.avgHighPrice)}
+                        {formatNumber(item.avgHighPrice)} GP
                       </td>
                       <td className="p-4 text-red-400 text-sm font-medium" data-testid={`text-sell-price-${item.id}`}>
-                        {formatPrice(item.avgLowPrice)}
+                        {formatNumber(item.avgLowPrice)} GP
                       </td>
                       <td className="p-4 text-gray-400 text-sm" data-testid={`text-margin-${item.id}`}>
-                        {formatPrice(calculateMargin(item.avgHighPrice, item.avgLowPrice))}
+                        {calculateMargin(item.avgHighPrice, item.avgLowPrice)} GP
                       </td>
                       <td className="p-4">
                         <button

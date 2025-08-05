@@ -70,3 +70,17 @@ export type InsertMarketStats = z.infer<typeof insertMarketStatsSchema>;
 export type MarketStats = typeof marketStats.$inferSelect;
 export type InsertFavorite = z.infer<typeof insertFavoriteSchema>;
 export type Favorite = typeof favorites.$inferSelect;
+
+// Utility functions
+export function formatNumber(num: number | null | undefined): string {
+  if (num === null || num === undefined) return 'N/A';
+  return num.toLocaleString();
+}
+
+export function calculateMargin(buyPrice: number | null | undefined, sellPrice: number | null | undefined): string {
+  if (!buyPrice || !sellPrice) return 'N/A';
+  // Account for 2% tax on sell price
+  const actualSellPrice = sellPrice * 0.98;
+  const margin = actualSellPrice - buyPrice;
+  return formatNumber(Math.round(margin));
+}
