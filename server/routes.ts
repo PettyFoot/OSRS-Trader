@@ -1,12 +1,45 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { z } from "zod";
 
+// API tracking middleware
+const apiTrackingMiddleware = async (req: Request, res: Response, next: NextFunction) => {
+  const startTime = Date.now();
+  const originalSend = res.send;
+  
+  res.send = function(body) {
+    const responseTime = Date.now() - startTime;
+    
+    // Log API call asynchronously to avoid blocking the response
+    const user = (req as any).user;
+    const userId = user?.claims?.sub || null;
+    
+    storage.logApiCall({
+      userId,
+      endpoint: req.path,
+      method: req.method,
+      userAgent: req.get('User-Agent') || null,
+      ipAddress: req.ip || req.connection.remoteAddress || null,
+      responseStatus: res.statusCode,
+      responseTime,
+    }).catch(error => {
+      console.error('Failed to log API call:', error);
+    });
+    
+    return originalSend.call(this, body);
+  };
+  
+  next();
+};
+
 export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
   await setupAuth(app);
+  
+  // API tracking middleware for all /api routes
+  app.use('/api', apiTrackingMiddleware);
 
   // Auth routes
   app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
@@ -94,7 +127,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const favorite = await storage.addFavorite({
         userId,
         itemId,
-        createdAt: new Date(),
       });
       res.json(favorite);
     } catch (error) {
@@ -126,6 +158,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid request data", errors: error.errors });
       }
       res.status(500).json({ message: "Failed to remove favorite" });
+    }
+  });
+
+  // Get API call statistics (admin endpoint)
+  app.get("/api/stats", async (_req, res) => {
+    try {
+      const stats = await storage.getApiCallStats();
+      res.json(stats);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch API stats" });
     }
   });
 

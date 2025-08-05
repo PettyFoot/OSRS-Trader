@@ -70,6 +70,18 @@ export const favorites = pgTable("favorites", {
   itemId: varchar("item_id").notNull().references(() => items.id),
 });
 
+export const apiCalls = pgTable("api_calls", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id), // null for anonymous calls
+  endpoint: text("endpoint").notNull(),
+  method: text("method").notNull(),
+  userAgent: text("user_agent"),
+  ipAddress: text("ip_address"),
+  responseStatus: integer("response_status"),
+  responseTime: integer("response_time"), // in milliseconds
+  timestamp: timestamp("timestamp").defaultNow(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -90,6 +102,11 @@ export const insertFavoriteSchema = createInsertSchema(favorites).omit({
   id: true,
 });
 
+export const insertApiCallSchema = createInsertSchema(apiCalls).omit({
+  id: true,
+  timestamp: true,
+});
+
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -99,6 +116,8 @@ export type InsertMarketStats = z.infer<typeof insertMarketStatsSchema>;
 export type MarketStats = typeof marketStats.$inferSelect;
 export type InsertFavorite = z.infer<typeof insertFavoriteSchema>;
 export type Favorite = typeof favorites.$inferSelect;
+export type InsertApiCall = z.infer<typeof insertApiCallSchema>;
+export type ApiCall = typeof apiCalls.$inferSelect;
 
 // Utility functions
 export function formatNumber(num: number | null | undefined): string {

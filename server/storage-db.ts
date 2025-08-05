@@ -1,9 +1,9 @@
-import { type User, type InsertUser, type UpsertUser, type Item, type InsertItem, type MarketStats, type InsertMarketStats, type Favorite, type InsertFavorite } from "@shared/schema";
+import { type User, type InsertUser, type UpsertUser, type Item, type InsertItem, type MarketStats, type InsertMarketStats, type Favorite, type InsertFavorite, type ApiCall, type InsertApiCall } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { osrsApi } from "./osrs-api";
 import { db } from "./db";
-import { users, items, marketStats, favorites } from "@shared/schema";
-import { eq, sql, desc, ilike, and, gte, lte } from "drizzle-orm";
+import { users, items, marketStats, favorites, apiCalls } from "@shared/schema";
+import { eq, sql, desc, ilike, and, gte, lte, isNotNull } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -27,6 +27,9 @@ export interface IStorage {
   getFavorites(userId: string): Promise<Favorite[]>;
   addFavorite(favorite: InsertFavorite): Promise<Favorite>;
   removeFavorite(userId: string, itemId: string): Promise<boolean>;
+  
+  logApiCall(apiCall: InsertApiCall): Promise<ApiCall>;
+  getApiCallStats(): Promise<{ totalCalls: number; todayCalls: number; uniqueUsers: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -152,7 +155,11 @@ export class DatabaseStorage implements IStorage {
     maxPrice?: number;
     minMargin?: number;
   }): Promise<Item[]> {
-    const conditions = [];
+    const conditions = [
+      // Filter out items without valid buy and sell prices
+      isNotNull(items.avgHighPrice),
+      isNotNull(items.avgLowPrice)
+    ];
 
     if (filters) {
       if (filters.search) {
@@ -172,13 +179,7 @@ export class DatabaseStorage implements IStorage {
       }
     }
 
-    let result: Item[];
-
-    if (conditions.length > 0) {
-      result = await db.select().from(items).where(and(...conditions)).orderBy(desc(items.avgHighPrice));
-    } else {
-      result = await db.select().from(items).orderBy(desc(items.avgHighPrice));
-    }
+    let result: Item[] = await db.select().from(items).where(and(...conditions)).orderBy(desc(items.avgHighPrice));
 
     // Apply margin filter in memory since it requires calculation
     if (filters?.minMargin !== undefined) {
@@ -232,6 +233,26 @@ export class DatabaseStorage implements IStorage {
       and(eq(favorites.userId, userId), eq(favorites.itemId, itemId))
     );
     return (result.rowCount || 0) > 0;
+  }
+
+  async logApiCall(insertApiCall: InsertApiCall): Promise<ApiCall> {
+    const [apiCall] = await db.insert(apiCalls).values(insertApiCall).returning();
+    return apiCall;
+  }
+
+  async getApiCallStats(): Promise<{ totalCalls: number; todayCalls: number; uniqueUsers: number }> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const [totalCallsResult] = await db.select({ count: sql<number>`count(*)` }).from(apiCalls);
+    const [todayCallsResult] = await db.select({ count: sql<number>`count(*)` }).from(apiCalls).where(gte(apiCalls.timestamp, today));
+    const [uniqueUsersResult] = await db.select({ count: sql<number>`count(distinct ${apiCalls.userId})` }).from(apiCalls).where(isNotNull(apiCalls.userId));
+
+    return {
+      totalCalls: totalCallsResult.count || 0,
+      todayCalls: todayCallsResult.count || 0,
+      uniqueUsers: uniqueUsersResult.count || 0,
+    };
   }
 }
 
