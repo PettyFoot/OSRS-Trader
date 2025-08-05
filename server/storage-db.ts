@@ -152,7 +152,6 @@ export class DatabaseStorage implements IStorage {
     maxPrice?: number;
     minMargin?: number;
   }): Promise<Item[]> {
-    let query = db.select().from(items);
     const conditions = [];
 
     if (filters) {
@@ -173,11 +172,13 @@ export class DatabaseStorage implements IStorage {
       }
     }
 
-    if (conditions.length > 0) {
-      query = query.where(and(...conditions));
-    }
+    let result: Item[];
 
-    let result = await query.orderBy(desc(items.avgHighPrice));
+    if (conditions.length > 0) {
+      result = await db.select().from(items).where(and(...conditions)).orderBy(desc(items.avgHighPrice));
+    } else {
+      result = await db.select().from(items).orderBy(desc(items.avgHighPrice));
+    }
 
     // Apply margin filter in memory since it requires calculation
     if (filters?.minMargin !== undefined) {
