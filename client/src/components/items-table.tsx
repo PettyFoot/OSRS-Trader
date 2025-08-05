@@ -10,7 +10,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Item, Favorite } from "@shared/schema";
-import { formatNumber, calculateMargin } from "@shared/schema";
 
 const ITEMS_PER_PAGE = 10;
 
@@ -102,11 +101,9 @@ export default function ItemsTable() {
           bValue = b.limit || 0;
           break;
         case "margin":
-          // Calculate margin for sorting
-          const aMargin = a.avgHighPrice && a.avgLowPrice ? (a.avgLowPrice * 0.98) - a.avgHighPrice : 0;
-          const bMargin = b.avgHighPrice && b.avgLowPrice ? (b.avgLowPrice * 0.98) - b.avgHighPrice : 0;
-          aValue = aMargin;
-          bValue = bMargin;
+          // Calculate margin for sorting using the numeric function
+          aValue = calculateNumericMargin(a.avgHighPrice, a.avgLowPrice);
+          bValue = calculateNumericMargin(b.avgHighPrice, b.avgLowPrice);
           break;
         default:
           return 0;
@@ -170,9 +167,19 @@ export default function ItemsTable() {
     return price.toLocaleString();
   };
 
-  const calculateMargin = (buyPrice: number | null, sellPrice: number | null) => {
-    if (!buyPrice || !sellPrice) return null;
-    return buyPrice - sellPrice;
+  const calculateDisplayMargin = (buyPrice: number | null, sellPrice: number | null) => {
+    if (!buyPrice || !sellPrice) return "N/A";
+    // Account for 2% tax on sell price
+    const actualSellPrice = sellPrice * 0.98;
+    const margin = actualSellPrice - buyPrice;
+    return formatPrice(Math.round(margin));
+  };
+
+  const calculateNumericMargin = (buyPrice: number | null, sellPrice: number | null) => {
+    if (!buyPrice || !sellPrice) return 0;
+    // Account for 2% tax on sell price
+    const actualSellPrice = sellPrice * 0.98;
+    return actualSellPrice - buyPrice;
   };
 
   const handleRefresh = async () => {
@@ -406,13 +413,13 @@ export default function ItemsTable() {
                         {item.limit || "Unknown"}
                       </td>
                       <td className="p-4 text-green-400 text-sm font-medium" data-testid={`text-buy-price-${item.id}`}>
-                        {formatNumber(item.avgHighPrice)} GP
+                        {formatPrice(item.avgHighPrice)}
                       </td>
                       <td className="p-4 text-red-400 text-sm font-medium" data-testid={`text-sell-price-${item.id}`}>
-                        {formatNumber(item.avgLowPrice)} GP
+                        {formatPrice(item.avgLowPrice)}
                       </td>
                       <td className="p-4 text-gray-400 text-sm" data-testid={`text-margin-${item.id}`}>
-                        {calculateMargin(item.avgHighPrice, item.avgLowPrice)} GP
+                        {calculateDisplayMargin(item.avgHighPrice, item.avgLowPrice)}
                       </td>
                       <td className="p-4">
                         <button
