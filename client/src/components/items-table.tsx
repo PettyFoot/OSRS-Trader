@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Search, RotateCcw, Star, StarOff } from "lucide-react";
+import { Search, RotateCcw, Star, StarOff, ChevronUp, ChevronDown } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -23,6 +23,8 @@ export default function ItemsTable() {
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [minMargin, setMinMargin] = useState("");
+  const [sortColumn, setSortColumn] = useState<string>("avgHighPrice");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
 
   const filters = useMemo(() => ({
     search: searchQuery,
@@ -74,12 +76,78 @@ export default function ItemsTable() {
 
   const favoriteItemIds = new Set(favorites.map(f => f.itemId));
 
+  // Sort items based on current sort settings
+  const sortedItems = useMemo(() => {
+    if (!items.length) return [];
+    
+    return [...items].sort((a, b) => {
+      let aValue: any;
+      let bValue: any;
+      
+      switch (sortColumn) {
+        case "name":
+          aValue = a.name;
+          bValue = b.name;
+          break;
+        case "avgHighPrice":
+          aValue = a.avgHighPrice || 0;
+          bValue = b.avgHighPrice || 0;
+          break;
+        case "avgLowPrice":
+          aValue = a.avgLowPrice || 0;
+          bValue = b.avgLowPrice || 0;
+          break;
+        case "limit":
+          aValue = a.limit || 0;
+          bValue = b.limit || 0;
+          break;
+        case "margin":
+          // Calculate margin for sorting
+          const aMargin = a.avgHighPrice && a.avgLowPrice ? (a.avgLowPrice * 0.98) - a.avgHighPrice : 0;
+          const bMargin = b.avgHighPrice && b.avgLowPrice ? (b.avgLowPrice * 0.98) - b.avgHighPrice : 0;
+          aValue = aMargin;
+          bValue = bMargin;
+          break;
+        default:
+          return 0;
+      }
+      
+      if (typeof aValue === "string") {
+        const comparison = aValue.localeCompare(bValue);
+        return sortDirection === "asc" ? comparison : -comparison;
+      }
+      
+      if (sortDirection === "asc") {
+        return aValue - bValue;
+      } else {
+        return bValue - aValue;
+      }
+    });
+  }, [items, sortColumn, sortDirection]);
+
+  const handleSort = (column: string) => {
+    if (sortColumn === column) {
+      setSortDirection(sortDirection === "asc" ? "desc" : "asc");
+    } else {
+      setSortColumn(column);
+      setSortDirection("desc");
+    }
+    setCurrentPage(1); // Reset to first page when sorting
+  };
+
+  const getSortIcon = (column: string) => {
+    if (sortColumn !== column) return null;
+    return sortDirection === "asc" ? 
+      <ChevronUp className="h-4 w-4 ml-1" /> : 
+      <ChevronDown className="h-4 w-4 ml-1" />;
+  };
+
+  // Pagination 
+  const totalPages = Math.ceil(sortedItems.length / ITEMS_PER_PAGE);
   const paginatedItems = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-    return items.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [items, currentPage]);
-
-  const totalPages = Math.ceil(items.length / ITEMS_PER_PAGE);
+    return sortedItems.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [sortedItems, currentPage]);
 
   const getIconClass = (icon: string) => {
     // Simple mapping for common items - in a real app, you'd use the actual icon URLs
@@ -221,12 +289,52 @@ export default function ItemsTable() {
           <table className="w-full">
             <thead className="bg-dark-primary">
               <tr>
-                <th className="text-left p-4 text-sm font-medium text-gray-400">Item</th>
+                <th 
+                  className="text-left p-4 text-sm font-medium text-gray-400 cursor-pointer hover:text-orange-accent transition-colors"
+                  onClick={() => handleSort("name")}
+                  data-testid="header-item-name"
+                >
+                  <div className="flex items-center">
+                    Item {getSortIcon("name")}
+                  </div>
+                </th>
                 <th className="text-left p-4 text-sm font-medium text-gray-400">Type</th>
-                <th className="text-left p-4 text-sm font-medium text-gray-400">Buy Limit</th>
-                <th className="text-left p-4 text-sm font-medium text-gray-400">Buy Price</th>
-                <th className="text-left p-4 text-sm font-medium text-gray-400">Sell Price</th>
-                <th className="text-left p-4 text-sm font-medium text-gray-400">Margin</th>
+                <th 
+                  className="text-left p-4 text-sm font-medium text-gray-400 cursor-pointer hover:text-orange-accent transition-colors"
+                  onClick={() => handleSort("limit")}
+                  data-testid="header-buy-limit"
+                >
+                  <div className="flex items-center">
+                    Buy Limit {getSortIcon("limit")}
+                  </div>
+                </th>
+                <th 
+                  className="text-left p-4 text-sm font-medium text-gray-400 cursor-pointer hover:text-orange-accent transition-colors"
+                  onClick={() => handleSort("avgHighPrice")}
+                  data-testid="header-buy-price"
+                >
+                  <div className="flex items-center">
+                    Buy Price {getSortIcon("avgHighPrice")}
+                  </div>
+                </th>
+                <th 
+                  className="text-left p-4 text-sm font-medium text-gray-400 cursor-pointer hover:text-orange-accent transition-colors"
+                  onClick={() => handleSort("avgLowPrice")}
+                  data-testid="header-sell-price"
+                >
+                  <div className="flex items-center">
+                    Sell Price {getSortIcon("avgLowPrice")}
+                  </div>
+                </th>
+                <th 
+                  className="text-left p-4 text-sm font-medium text-gray-400 cursor-pointer hover:text-orange-accent transition-colors"
+                  onClick={() => handleSort("margin")}
+                  data-testid="header-margin"
+                >
+                  <div className="flex items-center">
+                    Margin {getSortIcon("margin")}
+                  </div>
+                </th>
                 <th className="text-left p-4 text-sm font-medium text-gray-400">Actions</th>
               </tr>
             </thead>
@@ -327,7 +435,7 @@ export default function ItemsTable() {
         <div className="p-4 border-t border-dark-tertiary bg-dark-primary/50 mt-6">
           <div className="flex items-center justify-between text-sm">
             <div className="text-gray-400" data-testid="text-table-info">
-              Showing {((currentPage - 1) * ITEMS_PER_PAGE) + 1} to {Math.min(currentPage * ITEMS_PER_PAGE, items.length)} of {items.length} items
+              Showing {((currentPage - 1) * ITEMS_PER_PAGE) + 1} to {Math.min(currentPage * ITEMS_PER_PAGE, sortedItems.length)} of {sortedItems.length} items
             </div>
             <div className="flex items-center space-x-2">
               <Button
