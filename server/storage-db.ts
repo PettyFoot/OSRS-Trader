@@ -173,7 +173,7 @@ export class DatabaseStorage implements IStorage {
       query = query.where(and(...conditions));
     }
 
-    let result = await query.orderBy(desc(items.avgHighPrice)).execute();
+    let result = await query.orderBy(desc(items.avgHighPrice));
 
     // Apply margin filter in memory since it requires calculation
     if (filters?.minMargin !== undefined) {
