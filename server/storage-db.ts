@@ -185,8 +185,25 @@ export class DatabaseStorage implements IStorage {
     if (filters?.minMargin !== undefined) {
       result = result.filter(item => {
         if (!item.avgHighPrice || !item.avgLowPrice) return false;
-        const actualSellPrice = item.avgLowPrice * 0.98; // 2% tax
-        const margin = actualSellPrice - item.avgHighPrice;
+        
+        // Use the same margin calculation logic as in other parts of the app
+        // If buy and sell prices are the same, margin is 0 unless sell price > 100
+        if (item.avgLowPrice === item.avgHighPrice) {
+          const margin = item.avgHighPrice > 100 ? 0 : 0;
+          return margin >= filters.minMargin!;
+        }
+        
+        // Calculate margin with proper tax logic
+        let margin: number;
+        if (item.avgHighPrice > 100) {
+          // Apply 2% Grand Exchange tax for items selling over 100 GP
+          const taxAdjustedSellPrice = item.avgHighPrice * 0.98;
+          margin = taxAdjustedSellPrice - item.avgLowPrice;
+        } else {
+          // No tax for items selling at or under 100 GP
+          margin = item.avgHighPrice - item.avgLowPrice;
+        }
+        
         return margin >= filters.minMargin!;
       });
     }

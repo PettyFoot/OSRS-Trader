@@ -127,8 +127,22 @@ export function formatNumber(num: number | null | undefined): string {
 
 export function calculateMargin(buyPrice: number | null | undefined, sellPrice: number | null | undefined): string {
   if (!buyPrice || !sellPrice) return 'N/A';
-  // Account for 2% tax on sell price
-  const actualSellPrice = sellPrice * 0.98;
-  const margin = actualSellPrice - buyPrice;
+  
+  // If buy and sell prices are the same, margin is 0 unless sell price > 100
+  if (buyPrice === sellPrice) {
+    return sellPrice > 100 ? '0' : '0';
+  }
+  
+  // Calculate margin with proper tax logic
+  let margin: number;
+  if (sellPrice > 100) {
+    // Apply 2% Grand Exchange tax for items selling over 100 GP
+    const taxAdjustedSellPrice = sellPrice * 0.98;
+    margin = taxAdjustedSellPrice - buyPrice;
+  } else {
+    // No tax for items selling at or under 100 GP
+    margin = sellPrice - buyPrice;
+  }
+  
   return formatNumber(Math.round(margin));
 }

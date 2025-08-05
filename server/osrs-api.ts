@@ -72,12 +72,27 @@ export class OSRSApiService {
 
   calculateMargin(avgHighPrice?: number, avgLowPrice?: number): number | null {
     if (!avgHighPrice || !avgLowPrice) return null;
-    return avgHighPrice - avgLowPrice;
+    
+    // If buy and sell prices are the same, margin is 0 unless sell price > 100
+    if (avgHighPrice === avgLowPrice) {
+      return avgHighPrice > 100 ? 0 : 0;
+    }
+    
+    // Calculate margin with proper tax logic
+    if (avgHighPrice > 100) {
+      // Apply 2% Grand Exchange tax for items selling over 100 GP
+      const taxAdjustedSellPrice = avgHighPrice * 0.98;
+      return taxAdjustedSellPrice - avgLowPrice;
+    } else {
+      // No tax for items selling at or under 100 GP
+      return avgHighPrice - avgLowPrice;
+    }
   }
 
   calculateMarginPercentage(avgHighPrice?: number, avgLowPrice?: number): number | null {
-    if (!avgHighPrice || !avgLowPrice) return null;
-    return ((avgHighPrice - avgLowPrice) / avgLowPrice) * 100;
+    const margin = this.calculateMargin(avgHighPrice, avgLowPrice);
+    if (margin === null || !avgLowPrice) return null;
+    return (margin / avgLowPrice) * 100;
   }
 }
 

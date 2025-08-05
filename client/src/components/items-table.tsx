@@ -78,9 +78,21 @@ export default function ItemsTable() {
   // Helper functions defined before use
   const calculateNumericMargin = (buyPrice: number | null, sellPrice: number | null) => {
     if (!buyPrice || !sellPrice) return 0;
-    // Account for 2% tax on sell price
-    const actualSellPrice = sellPrice * 0.98;
-    return actualSellPrice - buyPrice;
+    
+    // If buy and sell prices are the same, margin is 0 unless sell price > 100
+    if (buyPrice === sellPrice) {
+      return sellPrice > 100 ? 0 : 0;
+    }
+    
+    // Calculate margin with proper tax logic
+    if (sellPrice > 100) {
+      // Apply 2% Grand Exchange tax for items selling over 100 GP
+      const taxAdjustedSellPrice = sellPrice * 0.98;
+      return taxAdjustedSellPrice - buyPrice;
+    } else {
+      // No tax for items selling at or under 100 GP
+      return sellPrice - buyPrice;
+    }
   };
 
   // Sort items based on current sort settings
