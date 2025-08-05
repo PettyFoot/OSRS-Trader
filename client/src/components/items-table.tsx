@@ -75,6 +75,14 @@ export default function ItemsTable() {
 
   const favoriteItemIds = new Set(favorites.map(f => f.itemId));
 
+  // Helper functions defined before use
+  const calculateNumericMargin = (buyPrice: number | null, sellPrice: number | null) => {
+    if (!buyPrice || !sellPrice) return 0;
+    // Account for 2% tax on sell price
+    const actualSellPrice = sellPrice * 0.98;
+    return actualSellPrice - buyPrice;
+  };
+
   // Sort items based on current sort settings
   const sortedItems = useMemo(() => {
     if (!items.length) return [];
@@ -173,13 +181,6 @@ export default function ItemsTable() {
     const actualSellPrice = sellPrice * 0.98;
     const margin = actualSellPrice - buyPrice;
     return formatPrice(Math.round(margin));
-  };
-
-  const calculateNumericMargin = (buyPrice: number | null, sellPrice: number | null) => {
-    if (!buyPrice || !sellPrice) return 0;
-    // Account for 2% tax on sell price
-    const actualSellPrice = sellPrice * 0.98;
-    return actualSellPrice - buyPrice;
   };
 
   const handleRefresh = async () => {
