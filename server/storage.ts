@@ -1,5 +1,6 @@
 import { type User, type InsertUser, type Item, type InsertItem, type MarketStats, type InsertMarketStats, type Favorite, type InsertFavorite } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { osrsApi } from "./osrs-api";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -8,12 +9,12 @@ export interface IStorage {
   
   getItems(filters?: {
     search?: string;
-    type?: string;
-    category?: string;
+    members?: boolean;
     minPrice?: number;
     maxPrice?: number;
     minMargin?: number;
   }): Promise<Item[]>;
+  refreshItemData(): Promise<void>;
   getItem(id: string): Promise<Item | undefined>;
   createItem(item: InsertItem): Promise<Item>;
   updateItem(id: string, item: Partial<InsertItem>): Promise<Item | undefined>;
@@ -36,10 +37,13 @@ export class MemStorage implements IStorage {
     this.users = new Map();
     this.items = new Map();
     this.favorites = new Map();
-    this.initializeData();
+    // Initialize async in background
+    this.initializeData().catch(error => {
+      console.error("Failed to initialize OSRS data:", error);
+    });
   }
 
-  private initializeData() {
+  private async initializeData() {
     // Initialize market stats
     this.marketStats = {
       id: randomUUID(),
@@ -50,112 +54,62 @@ export class MemStorage implements IStorage {
       lastUpdated: new Date(),
     };
 
-    // Initialize sample items
-    const sampleItems: InsertItem[] = [
-      {
-        gameId: 10364,
-        name: "3rd age amulet",
-        type: "P2P",
-        category: "Jewelry",
-        buyLimit: 8,
-        buyPrice: null,
-        sellPrice: null,
-        margin: null,
-        icon: "shield-alt",
-      },
-      {
-        gameId: 10362,
-        name: "3rd age axe",
-        type: "P2P",
-        category: "Weapons",
-        buyLimit: 40,
-        buyPrice: null,
-        sellPrice: null,
-        margin: null,
-        icon: "hammer",
-      },
-      {
-        gameId: 10366,
-        name: "3rd age bow",
-        type: "P2P",
-        category: "Weapons",
-        buyLimit: 8,
-        buyPrice: null,
-        sellPrice: null,
-        margin: null,
-        icon: "bow-arrow",
-      },
-      {
-        gameId: 10368,
-        name: "3rd age cloak",
-        type: "P2P",
-        category: "Armor",
-        buyLimit: 8,
-        buyPrice: null,
-        sellPrice: null,
-        margin: null,
-        icon: "user-shield",
-      },
-      {
-        gameId: 23285,
-        name: "3rd age druidic cloak",
-        type: "P2P",
-        category: "Armor",
-        buyLimit: 8,
-        buyPrice: null,
-        sellPrice: null,
-        margin: null,
-        icon: "tshirt",
-      },
-      {
-        gameId: 23283,
-        name: "3rd age druidic robe bottoms",
-        type: "P2P",
-        category: "Armor",
-        buyLimit: 4,
-        buyPrice: null,
-        sellPrice: null,
-        margin: null,
-        icon: "socks",
-      },
-      {
-        gameId: 23281,
-        name: "3rd age druidic robe top",
-        type: "P2P",
-        category: "Armor",
-        buyLimit: 4,
-        buyPrice: null,
-        sellPrice: null,
-        margin: null,
-        icon: "shirt",
-      },
-      {
-        gameId: 23279,
-        name: "3rd age druidic staff",
-        type: "P2P",
-        category: "Weapons",
-        buyLimit: 8,
-        buyPrice: null,
-        sellPrice: null,
-        margin: null,
-        icon: "magic",
-      },
-      {
-        gameId: 13241,
-        name: "3rd age felling axe",
-        type: "P2P",
-        category: "Tools",
-        buyLimit: null,
-        buyPrice: null,
-        sellPrice: null,
-        margin: null,
-        icon: "axe",
-      },
-    ];
+    // Load real OSRS data
+    await this.refreshItemData();
+  }
 
-    sampleItems.forEach(item => {
-      this.createItem(item);
-    });
+  async refreshItemData(): Promise<void> {
+    try {
+      console.log("Fetching OSRS data...");
+      const osrsItems = await osrsApi.fetchItemsWithPrices();
+      
+      // Clear existing items
+      this.items.clear();
+      
+      // Convert OSRS items to our format and store them
+      osrsItems.forEach(osrsItem => {
+        const item: Item = {
+          id: randomUUID(),
+          gameId: osrsItem.id,
+          name: osrsItem.name,
+          examine: osrsItem.examine,
+          members: osrsItem.members,
+          limit: osrsItem.limit,
+          value: osrsItem.value,
+          highalch: osrsItem.highalch,
+          lowalch: osrsItem.lowalch,
+          icon: osrsItem.icon,
+          avgHighPrice: osrsItem.avgHighPrice || null,
+          highPriceVolume: osrsItem.highPriceVolume || null,
+          avgLowPrice: osrsItem.avgLowPrice || null,
+          lowPriceVolume: osrsItem.lowPriceVolume || null,
+          lastUpdated: new Date(),
+        };
+        this.items.set(item.id, item);
+      });
+
+      // Update market stats with real data
+      const totalItems = this.items.size;
+      const itemsWithPrices = Array.from(this.items.values()).filter(item => item.avgHighPrice || item.avgLowPrice);
+      const totalVolume = itemsWithPrices.reduce((sum, item) => {
+        const volume = (item.highPriceVolume || 0) + (item.lowPriceVolume || 0);
+        return sum + volume;
+      }, 0);
+
+      this.marketStats = {
+        id: this.marketStats?.id || randomUUID(),
+        activeTraders: this.marketStats?.activeTraders || 24891,
+        marketStatus: this.marketStats?.marketStatus || "Healthy",
+        totalItems,
+        totalVolume: `${(totalVolume / 1000000).toFixed(1)}M GP`,
+        lastUpdated: new Date(),
+      };
+
+      console.log(`Loaded ${totalItems} items from OSRS API`);
+    } catch (error) {
+      console.error("Failed to fetch OSRS data:", error);
+      // Don't throw - let the app continue with empty data
+    }
   }
 
   async getUser(id: string): Promise<User | undefined> {
@@ -177,8 +131,7 @@ export class MemStorage implements IStorage {
 
   async getItems(filters?: {
     search?: string;
-    type?: string;
-    category?: string;
+    members?: boolean;
     minPrice?: number;
     maxPrice?: number;
     minMargin?: number;
@@ -189,38 +142,38 @@ export class MemStorage implements IStorage {
       if (filters.search) {
         const searchLower = filters.search.toLowerCase();
         items = items.filter(item => 
-          item.name.toLowerCase().includes(searchLower)
+          item.name.toLowerCase().includes(searchLower) ||
+          (item.examine && item.examine.toLowerCase().includes(searchLower))
         );
       }
       
-      if (filters.type && filters.type !== "All") {
-        items = items.filter(item => item.type === filters.type);
-      }
-      
-      if (filters.category && filters.category !== "All") {
-        items = items.filter(item => item.category === filters.category);
+      if (filters.members !== undefined) {
+        items = items.filter(item => item.members === filters.members);
       }
       
       if (filters.minPrice !== undefined) {
         items = items.filter(item => 
-          item.buyPrice && parseFloat(item.buyPrice) >= filters.minPrice!
+          item.avgLowPrice && item.avgLowPrice >= filters.minPrice!
         );
       }
       
       if (filters.maxPrice !== undefined) {
         items = items.filter(item => 
-          item.buyPrice && parseFloat(item.buyPrice) <= filters.maxPrice!
+          item.avgHighPrice && item.avgHighPrice <= filters.maxPrice!
         );
       }
       
       if (filters.minMargin !== undefined) {
-        items = items.filter(item => 
-          item.margin && parseFloat(item.margin) >= filters.minMargin!
-        );
+        items = items.filter(item => {
+          if (!item.avgHighPrice || !item.avgLowPrice) return false;
+          const margin = item.avgHighPrice - item.avgLowPrice;
+          return margin >= filters.minMargin!;
+        });
       }
     }
 
-    return items;
+    // Filter out items without price data for better UX
+    return items.filter(item => item.avgHighPrice || item.avgLowPrice);
   }
 
   async getItem(id: string): Promise<Item | undefined> {
@@ -278,7 +231,7 @@ export class MemStorage implements IStorage {
   }
 
   async removeFavorite(userId: string, itemId: string): Promise<boolean> {
-    for (const [id, favorite] of this.favorites.entries()) {
+    for (const [id, favorite] of Array.from(this.favorites.entries())) {
       if (favorite.userId === userId && favorite.itemId === itemId) {
         this.favorites.delete(id);
         return true;

@@ -19,8 +19,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const filters = {
         search: req.query.search as string,
-        type: req.query.type as string,
-        category: req.query.category as string,
+        members: req.query.members === "true" ? true : req.query.members === "false" ? false : undefined,
         minPrice: req.query.minPrice ? parseFloat(req.query.minPrice as string) : undefined,
         maxPrice: req.query.maxPrice ? parseFloat(req.query.maxPrice as string) : undefined,
         minMargin: req.query.minMargin ? parseFloat(req.query.minMargin as string) : undefined,
@@ -30,6 +29,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(items);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch items" });
+    }
+  });
+
+  // Refresh OSRS data
+  app.post("/api/refresh", async (_req, res) => {
+    try {
+      await storage.refreshItemData();
+      res.json({ message: "Data refreshed successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to refresh data" });
     }
   });
 

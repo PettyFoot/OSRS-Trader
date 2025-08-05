@@ -13,13 +13,18 @@ export const items = pgTable("items", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   gameId: integer("game_id").notNull().unique(),
   name: text("name").notNull(),
-  type: text("type").notNull(), // P2P, F2P
-  category: text("category").notNull(), // Weapons, Armor, Resources, etc.
-  buyLimit: integer("buy_limit"),
-  buyPrice: decimal("buy_price"),
-  sellPrice: decimal("sell_price"),
-  margin: decimal("margin"),
-  icon: text("icon").notNull(), // Icon identifier for UI
+  examine: text("examine"),
+  members: boolean("members").notNull().default(false),
+  limit: integer("limit"),
+  value: integer("value"),
+  highalch: integer("highalch"),
+  lowalch: integer("lowalch"),
+  icon: text("icon").notNull(),
+  // Price data from API
+  avgHighPrice: integer("avg_high_price"), // buy price
+  highPriceVolume: integer("high_price_volume"), // buy volume
+  avgLowPrice: integer("avg_low_price"), // sell price
+  lowPriceVolume: integer("low_price_volume"), // sell volume
   lastUpdated: timestamp("last_updated").defaultNow(),
 });
 

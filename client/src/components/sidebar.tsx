@@ -50,8 +50,8 @@ export default function Sidebar() {
                 
                 return (
                   <Link key={item.href} href={item.href}>
-                    <a
-                      className={`flex items-center space-x-3 p-2 rounded-lg transition-colors ${
+                    <div
+                      className={`flex items-center space-x-3 p-2 rounded-lg transition-colors cursor-pointer ${
                         isActive
                           ? "bg-dark-tertiary text-white"
                           : "hover:bg-dark-tertiary text-gray-300 hover:text-white"
@@ -65,7 +65,7 @@ export default function Sidebar() {
                           {item.badge}
                         </span>
                       )}
-                    </a>
+                    </div>
                   </Link>
                 );
               })}

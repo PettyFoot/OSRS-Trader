@@ -19,19 +19,17 @@ export default function ItemsTable() {
   const [currentPage, setCurrentPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("All");
-  const [categoryFilter, setCategoryFilter] = useState("All");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [minMargin, setMinMargin] = useState("");
 
   const filters = useMemo(() => ({
     search: searchQuery,
-    type: typeFilter,
-    category: categoryFilter,
+    members: typeFilter === "All" ? undefined : typeFilter === "P2P",
     minPrice: minPrice ? parseFloat(minPrice) : undefined,
     maxPrice: maxPrice ? parseFloat(maxPrice) : undefined,
     minMargin: minMargin ? parseFloat(minMargin) : undefined,
-  }), [searchQuery, typeFilter, categoryFilter, minPrice, maxPrice, minMargin]);
+  }), [searchQuery, typeFilter, minPrice, maxPrice, minMargin]);
 
   const { data: items = [], isLoading, refetch } = useQuery<Item[]>({
     queryKey: ["/api/items", filters],
@@ -83,33 +81,45 @@ export default function ItemsTable() {
   const totalPages = Math.ceil(items.length / ITEMS_PER_PAGE);
 
   const getIconClass = (icon: string) => {
-    const iconMap: Record<string, string> = {
-      "shield-alt": "🛡️",
-      "hammer": "🔨",
-      "bow-arrow": "🏹",
-      "user-shield": "🛡️",
-      "tshirt": "👕",
-      "socks": "🧦",
-      "shirt": "👔",
-      "magic": "🪄",
-      "axe": "🪓",
-    };
-    return iconMap[icon] || "⚔️";
+    // Simple mapping for common items - in a real app, you'd use the actual icon URLs
+    if (icon.includes("amulet") || icon.includes("ring")) return "💍";
+    if (icon.includes("axe")) return "🪓";
+    if (icon.includes("bow")) return "🏹";
+    if (icon.includes("cloak") || icon.includes("robe")) return "🧥";
+    if (icon.includes("staff")) return "🪄";
+    return "⚔️";
   };
 
-  const getItemColor = (category: string) => {
-    const colorMap: Record<string, string> = {
-      "Weapons": "bg-red-500",
-      "Armor": "bg-blue-500",
-      "Jewelry": "bg-yellow-500",
-      "Tools": "bg-green-500",
-    };
-    return colorMap[category] || "bg-gray-500";
+  const getItemColor = (members: boolean) => {
+    return members ? "bg-purple-500" : "bg-green-500";
   };
 
-  const handleRefresh = () => {
-    refetch();
-    toast({ title: "Data refreshed" });
+  const formatPrice = (price: number | null) => {
+    if (!price) return "N/A";
+    if (price >= 1000000) return `${(price / 1000000).toFixed(1)}M`;
+    if (price >= 1000) return `${(price / 1000).toFixed(1)}K`;
+    return price.toLocaleString();
+  };
+
+  const calculateMargin = (buyPrice: number | null, sellPrice: number | null) => {
+    if (!buyPrice || !sellPrice) return null;
+    return buyPrice - sellPrice;
+  };
+
+  const handleRefresh = async () => {
+    try {
+      // Call backend refresh endpoint to fetch latest OSRS data
+      const response = await fetch("/api/refresh", { method: "POST" });
+      if (response.ok) {
+        // Refetch the items after server refreshes its data
+        refetch();
+        toast({ title: "OSRS data refreshed successfully" });
+      } else {
+        throw new Error("Failed to refresh data");
+      }
+    } catch (error) {
+      toast({ title: "Failed to refresh data", variant: "destructive" });
+    }
   };
 
   const toggleFavorite = (itemId: string) => {
@@ -149,39 +159,23 @@ export default function ItemsTable() {
                 data-testid="button-refresh"
               >
                 <RotateCcw className="h-4 w-4 mr-2" />
-                Refresh
+                Refresh Data
               </Button>
             </div>
           </div>
 
           {/* Filters */}
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
-              <label className="block text-sm text-gray-400 mb-2">Type</label>
+              <label className="block text-sm text-gray-400 mb-2">Membership</label>
               <Select value={typeFilter} onValueChange={setTypeFilter}>
                 <SelectTrigger className="bg-dark-primary border-dark-tertiary text-white">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-dark-primary border-dark-tertiary">
-                  <SelectItem value="All">All</SelectItem>
-                  <SelectItem value="P2P">P2P</SelectItem>
-                  <SelectItem value="F2P">F2P</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <label className="block text-sm text-gray-400 mb-2">Category</label>
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                <SelectTrigger className="bg-dark-primary border-dark-tertiary text-white">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="bg-dark-primary border-dark-tertiary">
-                  <SelectItem value="All">All</SelectItem>
-                  <SelectItem value="Weapons">Weapons</SelectItem>
-                  <SelectItem value="Armor">Armor</SelectItem>
-                  <SelectItem value="Resources">Resources</SelectItem>
-                  <SelectItem value="Tools">Tools</SelectItem>
-                  <SelectItem value="Jewelry">Jewelry</SelectItem>
+                  <SelectItem value="All">All Items</SelectItem>
+                  <SelectItem value="P2P">Members Only</SelectItem>
+                  <SelectItem value="F2P">Free to Play</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -280,7 +274,7 @@ export default function ItemsTable() {
                     >
                       <td className="p-4">
                         <div className="flex items-center space-x-3">
-                          <div className={`w-8 h-8 ${getItemColor(item.category)} rounded-lg flex items-center justify-center text-lg`}>
+                          <div className={`w-8 h-8 ${getItemColor(item.members)} rounded-lg flex items-center justify-center text-lg`}>
                             {getIconClass(item.icon)}
                           </div>
                           <div>
@@ -293,23 +287,23 @@ export default function ItemsTable() {
                       </td>
                       <td className="p-4">
                         <Badge
-                          variant={item.type === "P2P" ? "default" : "secondary"}
-                          className={item.type === "P2P" ? "bg-purple-500 text-white" : "bg-gray-500 text-white"}
+                          variant={item.members ? "default" : "secondary"}
+                          className={item.members ? "bg-purple-500 text-white" : "bg-gray-500 text-white"}
                         >
-                          {item.type}
+                          {item.members ? "P2P" : "F2P"}
                         </Badge>
                       </td>
                       <td className="p-4 text-white text-sm" data-testid={`text-buy-limit-${item.id}`}>
-                        {item.buyLimit || "Unknown"}
+                        {item.limit || "Unknown"}
                       </td>
                       <td className="p-4 text-green-400 text-sm font-medium" data-testid={`text-buy-price-${item.id}`}>
-                        {item.buyPrice || "N/A"}
+                        {formatPrice(item.avgHighPrice)}
                       </td>
                       <td className="p-4 text-red-400 text-sm font-medium" data-testid={`text-sell-price-${item.id}`}>
-                        {item.sellPrice || "N/A"}
+                        {formatPrice(item.avgLowPrice)}
                       </td>
                       <td className="p-4 text-gray-400 text-sm" data-testid={`text-margin-${item.id}`}>
-                        {item.margin || "N/A"}
+                        {formatPrice(calculateMargin(item.avgHighPrice, item.avgLowPrice))}
                       </td>
                       <td className="p-4">
                         <button
